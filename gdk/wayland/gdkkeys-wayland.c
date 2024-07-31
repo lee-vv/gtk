@@ -540,6 +540,8 @@ _gdk_wayland_keymap_new (void)
   GdkWaylandKeymap *keymap;
   struct xkb_context *context;
   struct xkb_rule_names names;
+  char *empty_keymap = "xkb_keymap{xkb_keycodes \"\"{}; xkb_types \"\"{}; xkb_compatibility \"\"{}; xkb_symbols \"\"{};};";
+
 
   keymap = g_object_new (_gdk_wayland_keymap_get_type(), NULL);
 
@@ -551,6 +553,11 @@ _gdk_wayland_keymap_new (void)
   names.variant = "";
   names.options = "";
   keymap->xkb_keymap = xkb_keymap_new_from_names (context, &names, 0);
+  if (keymap->xkb_keymap == NULL)
+    {
+      g_critical ("Couldn't find the us keymap; Is xkb-data missing?");
+      keymap->xkb_keymap = xkb_keymap_new_from_string (context, empty_keymap, XKB_KEYMAP_FORMAT_TEXT_V1, 0);
+    }
   keymap->xkb_state = xkb_state_new (keymap->xkb_keymap);
   xkb_context_unref (context);
 
