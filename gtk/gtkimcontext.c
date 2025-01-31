@@ -65,6 +65,7 @@ enum {
   COMMIT,
   RETRIEVE_SURROUNDING,
   DELETE_SURROUNDING,
+  INVALID_COMPOSITION,
   LAST_SIGNAL
 };
 
@@ -125,6 +126,8 @@ G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE (GtkIMContext, gtk_im_context, G_TYPE_OBJECT
  *   [signal@Gtk.IMContext::retrieve-surrounding] signal.
  * @delete_surrounding: Default handler of the
  *   [signal@Gtk.IMContext::delete-surrounding] signal.
+ * @invalid_composition: Default handler of the
+ *   [signal@Gtk.IMContext::invalid-composition] signal.
  * @set_client_widget: Called via [method@Gtk.IMContext.set_client_widget] when
  *   the input window where the entered text will appear changes. Override this
  *   to keep track of the current input window, for instance for the purpose of
@@ -323,6 +326,28 @@ gtk_im_context_class_init (GtkIMContextClass *klass)
   g_signal_set_va_marshaller (im_context_signals[DELETE_SURROUNDING],
                               G_TYPE_FROM_CLASS (klass),
                               _gtk_marshal_BOOLEAN__INT_INTv);
+
+  /**
+   * GtkIMContext::invalid-composition:
+   * @context: the object on which the signal is emitted
+   * @str: the completed character(s) entered by the user
+   *
+   * The ::invalid-composition signal is emitted when the filtered keys
+   * do not compose to a single valid character.
+   *
+   * Returns: %TRUE if the IM context avoid beeping on invalid composition.
+   *
+   * Since: 4.18
+   */
+  im_context_signals[INVALID_COMPOSITION] =
+    g_signal_new (I_("invalid-composition"),
+                  G_TYPE_FROM_CLASS (klass),
+                  G_SIGNAL_RUN_LAST,
+                  G_STRUCT_OFFSET (GtkIMContextClass, invalid_composition),
+                  g_signal_accumulator_first_wins,
+                  NULL, NULL,
+                  G_TYPE_BOOLEAN, 1,
+                  G_TYPE_STRING);
 
   /**
    * GtkIMContext:input-purpose:
