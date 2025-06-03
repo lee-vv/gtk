@@ -211,7 +211,6 @@ gtk_gst_paintable_video_renderer_create_video_sink (GstPlayVideoRenderer *render
 {
   GtkGstPaintable *self = GTK_GST_PAINTABLE (renderer);
   GstElement *sink;
-  gboolean uses_gl;
   GdkDisplay *display;
   GdkGLContext *context;
   GError *error = NULL;
@@ -239,8 +238,6 @@ gtk_gst_paintable_video_renderer_create_video_sink (GstPlayVideoRenderer *render
                        "gl-context", context,
                        "display", display,
                        NULL);
-
-  g_object_get (GTK_GST_SINK (sink), "uses-gl", &uses_gl, NULL);
 
 #ifdef GDK_WINDOWING_WIN32
   if (GDK_IS_WIN32_DISPLAY (display))
@@ -274,33 +271,7 @@ gtk_gst_paintable_video_renderer_create_video_sink (GstPlayVideoRenderer *render
         sink = bin;
       }
     }
-  else
 #endif
-  if (uses_gl)
-    {
-      GstElement *glsinkbin;
-
-      glsinkbin = gst_element_factory_make ("glsinkbin", NULL);
-
-      if (glsinkbin)
-        {
-          g_object_set (glsinkbin, "sink", sink, NULL);
-          sink = glsinkbin;
-        }
-    }
-  else
-    {
-      if (context != NULL)
-        {
-          g_warning ("GstGL context creation failed, falling back to non-GL playback");
-
-          g_object_unref (sink);
-          sink = g_object_new (GTK_TYPE_GST_SINK,
-                               "paintable", self,
-                               "display", display,
-                               NULL);
-        }
-    }
 
   g_clear_object (&context);
 
