@@ -3140,10 +3140,13 @@ gtk_builder_get_template_type (GtkBuilder *builder,
  * This is using the create_closure() implementation of @builder's
  * [iface@Gtk.BuilderScope].
  *
- * If no closure could be created, %NULL will be returned and @error
+ * If no closure could be created, `NULL` will be returned and @error
  * will be set.
  *
- * Returns: (nullable): A new closure for invoking @function_name
+ * Note that before GTK 4.20, the default implementation of this
+ * function returned a floating reference.
+ *
+ * Returns: (transfer full) (nullable): A new closure for invoking @function_name
  */
 GClosure *
 gtk_builder_create_closure (GtkBuilder             *builder,

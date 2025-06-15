@@ -357,6 +357,9 @@ gtk_builder_cscope_create_closure_for_funcptr (GtkBuilderCScope *self,
         closure = g_cclosure_new (callback, NULL, NULL);
     }
 
+  g_closure_ref (closure);
+  g_closure_sink (closure);
+
   return closure;
 }
 
