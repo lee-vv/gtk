@@ -21,8 +21,11 @@
 #include "config.h"
 
 #include "gtkapplicationprivate.h"
+#include "gtkapplicationwindowprivate.h"
 #include "gtknative.h"
+#include "gtkprivate.h"
 
+#include "gdk/x11/gdksurface-x11.h"
 #include <gdk/x11/gdkx.h>
 
 typedef GtkApplicationImplDBusClass GtkApplicationImplX11Class;
@@ -30,7 +33,6 @@ typedef GtkApplicationImplDBusClass GtkApplicationImplX11Class;
 typedef struct
 {
   GtkApplicationImplDBus dbus;
-
 } GtkApplicationImplX11;
 
 G_DEFINE_TYPE (GtkApplicationImplX11, gtk_application_impl_x11, GTK_TYPE_APPLICATION_IMPL_DBUS)
@@ -60,6 +62,30 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 G_GNUC_END_IGNORE_DEPRECATIONS
 
   g_free (window_path);
+}
+
+static void
+gtk_application_impl_x11_handle_window_map (GtkApplicationImpl *impl,
+                                            GtkWindow          *window)
+{
+  GtkApplicationImplDBus *dbus = (GtkApplicationImplDBus *) impl;
+  GdkSurface *gdk_surface;
+  GVariant *state;
+
+  if (!GTK_IS_APPLICATION_WINDOW (window))
+    return;
+
+  gdk_surface = gtk_native_get_surface (GTK_NATIVE (window));
+
+  if (!GDK_IS_X11_SURFACE (gdk_surface))
+    return;
+
+  state = gtk_application_impl_dbus_get_window_state (dbus, window);
+  if (state)
+    {
+      gdk_x11_toplevel_restore_state (GDK_TOPLEVEL (gdk_surface), state);
+      g_variant_unref (state);
+    }
 }
 
 static GVariant *
@@ -97,12 +123,26 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 }
 
 static void
+gtk_application_impl_x11_collect_window_state (GtkApplicationImpl   *impl,
+                                               GtkApplicationWindow *window,
+                                               GVariantBuilder      *state)
+{
+  GdkSurface *surface;
+
+  surface = gtk_native_get_surface (GTK_NATIVE (window));
+  gdk_x11_toplevel_save_state (GDK_TOPLEVEL (surface), state);
+}
+
+static void
 gtk_application_impl_x11_class_init (GtkApplicationImplX11Class *class)
 {
-  GtkApplicationImplDBusClass *dbus_class = GTK_APPLICATION_IMPL_DBUS_CLASS (class);
   GtkApplicationImplClass *impl_class = GTK_APPLICATION_IMPL_CLASS (class);
+  GtkApplicationImplDBusClass *dbus_class = GTK_APPLICATION_IMPL_DBUS_CLASS (class);
 
   impl_class->handle_window_realize = gtk_application_impl_x11_handle_window_realize;
-  dbus_class->get_window_system_id = gtk_application_impl_x11_get_window_system_id;
+  impl_class->handle_window_map = gtk_application_impl_x11_handle_window_map;
   impl_class->before_emit = gtk_application_impl_x11_before_emit;
+  impl_class->collect_window_state = gtk_application_impl_x11_collect_window_state;
+
+  dbus_class->get_window_system_id = gtk_application_impl_x11_get_window_system_id;
 }
