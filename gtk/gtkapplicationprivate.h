@@ -159,6 +159,9 @@ typedef struct
   char            *client_path;
   GDBusProxy      *ss_proxy;
 
+  char            *instance_id;
+  GtkRestoreReason reason;
+
   /* Portal support */
   GDBusProxy      *inhibit_proxy;
   GSList *inhibit_handles;
