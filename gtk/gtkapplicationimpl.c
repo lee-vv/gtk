@@ -46,6 +46,7 @@ gtk_application_impl_init (GtkApplicationImpl *impl)
 
 static guint do_nothing (void) { return 0; }
 static gboolean return_false (void) { return FALSE; }
+static gpointer return_null (void) { return NULL; }
 
 static void
 gtk_application_impl_class_init (GtkApplicationImplClass *class)
@@ -64,13 +65,21 @@ gtk_application_impl_class_init (GtkApplicationImplClass *class)
   class->inhibit = (gpointer) do_nothing;
   class->uninhibit = (gpointer) do_nothing;
   class->prefers_app_menu = (gpointer) return_false;
+  class->get_restore_reason = (gpointer) do_nothing;
+  class->collect_global_state = (gpointer) do_nothing;
+  class->restore_global_state = (gpointer) do_nothing;
+  class->collect_window_state = (gpointer) do_nothing;
+  class->store_state = (gpointer) do_nothing;
+  class->forget_state = (gpointer) do_nothing;
+  class->retrieve_state = (gpointer) return_null;
 }
 
 void
 gtk_application_impl_startup (GtkApplicationImpl *impl,
-                              gboolean            register_session)
+                              gboolean            support_save,
+                              GVariant           *global_state)
 {
-  GTK_APPLICATION_IMPL_GET_CLASS (impl)->startup (impl, register_session);
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->startup (impl, support_save, global_state);
 }
 
 void
@@ -88,9 +97,10 @@ gtk_application_impl_before_emit (GtkApplicationImpl *impl,
 
 void
 gtk_application_impl_window_added (GtkApplicationImpl *impl,
-                                   GtkWindow          *window)
+                                   GtkWindow          *window,
+                                   GVariant           *state)
 {
-  GTK_APPLICATION_IMPL_GET_CLASS (impl)->window_added (impl, window);
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->window_added (impl, window, state);
 }
 
 void
@@ -155,6 +165,53 @@ gboolean
 gtk_application_impl_prefers_app_menu (GtkApplicationImpl *impl)
 {
   return GTK_APPLICATION_IMPL_GET_CLASS (impl)->prefers_app_menu (impl);
+}
+
+GtkRestoreReason
+gtk_application_impl_get_restore_reason (GtkApplicationImpl *impl)
+{
+  return GTK_APPLICATION_IMPL_GET_CLASS (impl)->get_restore_reason (impl);
+}
+
+void
+gtk_application_impl_collect_global_state (GtkApplicationImpl *impl,
+                                           GVariantBuilder    *state)
+{
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->collect_global_state (impl, state);
+}
+
+void
+gtk_application_impl_restore_global_state (GtkApplicationImpl *impl,
+                                           GVariant           *state)
+{
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->restore_global_state (impl, state);
+}
+
+void
+gtk_application_impl_collect_window_state (GtkApplicationImpl   *impl,
+                                           GtkApplicationWindow *window,
+                                           GVariantBuilder      *state)
+{
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->collect_window_state (impl, window, state);
+}
+
+void
+gtk_application_impl_store_state (GtkApplicationImpl *impl,
+                                  GVariant           *state)
+{
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->store_state (impl, state);
+}
+
+void
+gtk_application_impl_forget_state (GtkApplicationImpl *impl)
+{
+  GTK_APPLICATION_IMPL_GET_CLASS (impl)->forget_state (impl);
+}
+
+GVariant *
+gtk_application_impl_retrieve_state (GtkApplicationImpl *impl)
+{
+  return GTK_APPLICATION_IMPL_GET_CLASS (impl)->retrieve_state (impl);
 }
 
 GtkApplicationImpl *
