@@ -864,17 +864,49 @@ gsk_gpu_frame_download_texture (GskGpuFrame           *self,
       image_cs != color_state)
     {
       GskGpuImage *converted;
+      GdkColorState *converted_color_state = NULL;
 
       image_cs = gsk_gpu_color_state_apply_conversion (gdk_texture_get_color_state (texture),
                                                        gsk_gpu_image_get_conversion (image));
       g_assert (image_cs);
 
+      if (!gdk_memory_format_get_dmabuf_rgb_fourcc (gsk_gpu_image_get_format (image)) &&
+          gdk_memory_format_get_dmabuf_yuv_fourcc (gsk_gpu_image_get_format (image)))
+        {
+          const GdkCicp *cs_cicp;
+          GdkCicpParams *params;
+          GError *error = NULL;
+
+          cs_cicp = gdk_color_state_get_cicp (color_state);
+
+          params = gdk_cicp_params_new ();
+
+          gdk_cicp_params_set_color_primaries (params, cs_cicp->color_primaries);
+          gdk_cicp_params_set_transfer_function (params, cs_cicp->transfer_function);
+          gdk_cicp_params_set_matrix_coefficients (params, 0);
+          gdk_cicp_params_set_range (params, GDK_CICP_RANGE_FULL);
+
+          converted_color_state = gdk_cicp_params_build_color_state (params, &error);
+          g_object_unref (params);
+
+          if (converted_color_state == NULL)
+            {
+              g_warning ("Could not create GDK colorstate for given colorimetry: %s",
+                         error->message);
+              g_clear_error (&error);
+              g_object_unref (image);
+              return FALSE;
+            }
+        }
+
       converted = gsk_gpu_node_processor_convert_image (self,
                                                         layout->format,
-                                                        color_state,
+                                                        converted_color_state ? converted_color_state : color_state,
                                                         image,
                                                         image_cs);
       gdk_color_state_unref (image_cs);
+      if (converted_color_state)
+        gdk_color_state_unref (converted_color_state);
       if (converted == NULL)
         {
           g_object_unref (image);
