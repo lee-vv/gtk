@@ -103,25 +103,28 @@
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkCheckButton" id="language_button">
-                                    <property name="label" translatable="yes">Language</property>
-                                    <signal name="notify::active" handler="language_check_changed"/>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkFrame" id="language_frame">
-                                    <property name="margin-start">12</property>
-                                    <property name="child">
-                                      <object class="GtkScrolledWindow">
-                                        <property name="min-content-height">200</property>
-                                        <property name="hscrollbar-policy">2</property>
-                                        <property name="child">
-                                          <object class="GtkListView" id="language_list"/>
-                                        </property>
-                                      </object>
-                                    </property>
-                                  </object>
-                                </child>
+			  	  <object class="GtkFrame" id="language_frame">
+				    <property name="margin-start">12</property>
+				    <property name="child">
+				      <object class="GtkBox">
+					<property name="orientation">vertical</property>
+					<property name="spacing">6</property>
+					<child>
+					  <object class="GtkSearchEntry" id="language_search_entry"/>
+					</child>
+					<child>
+					  <object class="GtkScrolledWindow">
+					    <property name="min-content-height">200</property>
+					    <property name="hscrollbar-policy">2</property>
+					    <property name="child">
+					      <object class="GtkListView" id="language_list"/>
+					    </property>
+					  </object>
+					</child>
+				      </object>
+				    </property>
+				  </object>
+				</child>
                               </object>
                             </property>
                           </object>
