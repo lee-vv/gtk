@@ -9939,6 +9939,7 @@ gtk_widget_add_mnemonic_label (GtkWidget *widget,
                                GtkWidget *label)
 {
   GSList *old_list, *new_list;
+  GList *mnemonic_labels;
   GtkAccessibleRelation relation = GTK_ACCESSIBLE_RELATION_LABELLED_BY;
   GValue value = G_VALUE_INIT;
 
@@ -9955,7 +9956,9 @@ gtk_widget_add_mnemonic_label (GtkWidget *widget,
    * so we don't need to free it
    */
   gtk_accessible_relation_init_value (relation, &value);
-  g_value_set_pointer (&value, gtk_widget_list_mnemonic_labels (widget));
+  mnemonic_labels = gtk_widget_list_mnemonic_labels (widget);
+  g_value_set_pointer (&value, mnemonic_labels);
+  g_list_free (mnemonic_labels);
   gtk_accessible_update_relation_value (GTK_ACCESSIBLE (widget), 1, &relation, &value);
   g_value_unset (&value);
 }
@@ -9992,12 +9995,15 @@ gtk_widget_remove_mnemonic_label (GtkWidget *widget,
     {
       GtkAccessibleRelation relation = GTK_ACCESSIBLE_RELATION_LABELLED_BY;
       GValue value = G_VALUE_INIT;
+      GList *mnemonic_labels;
 
       /* The ATContext takes ownership of the GList returned by list_mnemonic_labels(),
        * so we don't need to free it
        */
       gtk_accessible_relation_init_value (relation, &value);
-      g_value_set_pointer (&value, gtk_widget_list_mnemonic_labels (widget));
+      mnemonic_labels = gtk_widget_list_mnemonic_labels (widget);
+      g_value_set_pointer (&value, mnemonic_labels);
+      g_list_free (mnemonic_labels);
       gtk_accessible_update_relation_value (GTK_ACCESSIBLE (widget), 1, &relation, &value);
       g_value_unset (&value);
     }
