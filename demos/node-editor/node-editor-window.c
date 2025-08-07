@@ -309,10 +309,14 @@ reload (NodeEditorWindow *self)
 
   if (self->node && self->zoom_level != 0)
     {
+      GskTransform *scale_transform;
       float scale;
 
       scale = pow (1.2, self->zoom_level);
-      big_node = gsk_transform_node_new (self->node, gsk_transform_scale (NULL, scale, scale));
+      scale_transform = gsk_transform_scale (NULL, scale, scale);
+      big_node = gsk_transform_node_new (self->node, scale_transform);
+
+      gsk_transform_unref (scale_transform);
     }
   else if (self->node)
     {
