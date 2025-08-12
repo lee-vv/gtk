@@ -58,6 +58,8 @@ struct _GtkIMContextClass
   gboolean (*delete_surrounding)   (GtkIMContext *context,
 				    int           offset,
 				    int           n_chars);
+  gboolean (*invalid_composition)  (GtkIMContext *context,
+				    const char   *str);
 
   /* Virtual functions */
   void     (*set_client_widget)   (GtkIMContext   *context,
@@ -100,7 +102,6 @@ struct _GtkIMContextClass
                                         GdkEvent     *event);
 
   /* Padding for future expansion */
-  void (*_gtk_reserved2) (void);
   void (*_gtk_reserved3) (void);
   void (*_gtk_reserved4) (void);
 };
