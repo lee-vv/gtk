@@ -55,6 +55,7 @@ struct _GtkFontDialog
   char *title;
   PangoLanguage *language;
   PangoFontMap *fontmap;
+  char *language_filter;
 
   unsigned int modal : 1;
 
@@ -960,6 +961,22 @@ gtk_font_dialog_choose_font_and_features_finish (GtkFontDialog         *self,
 
   return font_result != NULL;
 }
+
+
+void
+gtk_font_dialog_set_language_filter (GtkFontDialog *dialog, PangoLanguage *lang)
+{
+  g_return_if_fail (GTK_IS_FONT_DIALOG (dialog));
+  gtk_font_dialog_set_language (dialog, lang);
+}
+
+PangoLanguage *
+gtk_font_dialog_get_language_filter (GtkFontDialog *dialog)
+{
+  g_return_val_if_fail (GTK_IS_FONT_DIALOG (dialog), NULL);
+  return gtk_font_dialog_get_language (dialog);
+}
+
 
 /* }}} */
 
