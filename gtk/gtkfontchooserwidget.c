@@ -130,8 +130,13 @@ struct _GtkFontChooserWidget
 
   GtkWidget       *axis_grid;
   GtkWidget       *feature_box;
-
-  GtkCheckButton    *language_button;
+  
+  GtkSearchEntry   *language_search_entry;
+  GtkStringFilter *language_code_filter;
+  GtkStringFilter *language_name_filter;
+  GtkFilterListModel *language_filtered_model;
+  GtkSingleSelection *language_selection;
+  GtkFilter        *language_filter;
   GtkFrame          *language_frame;
   GtkWidget         *language_list;
   GtkStringList     *languages;
@@ -343,39 +348,6 @@ output_cb (GtkSpinButton *spin,
   g_free (text);
 
   return TRUE;
-}
-
-static void
-update_filter_language (GtkFontChooserWidget *self)
-{
-  gboolean should_filter_language;
-
-  should_filter_language = gtk_check_button_get_active (self->language_button);
-  if (!should_filter_language)
-    {
-      _gtk_font_filter_set_language (self->user_filter, NULL);
-    }
-  else
-    {
-      GtkSelectionModel *model;
-      gpointer obj;
-      PangoLanguage *language = NULL;
-
-      model = gtk_list_view_get_model (GTK_LIST_VIEW (self->language_list));
-      obj = gtk_single_selection_get_selected_item (GTK_SINGLE_SELECTION (model));
-      if (obj)
-        language = pango_language_from_string (gtk_string_object_get_string (obj));
-
-      _gtk_font_filter_set_language (self->user_filter, language);
-    }
-}
-
-static void
-language_check_changed (GtkCheckButton       *check,
-                        GParamSpec           *pspec,
-                        GtkFontChooserWidget *self)
-{
-  update_filter_language (self);
 }
 
 static void
@@ -823,6 +795,7 @@ gtk_font_chooser_widget_dispose (GObject *object)
   g_clear_pointer (&self->filter_data, self->filter_data_destroy);
 
   g_clear_pointer (&self->stack, gtk_widget_unparent);
+  g_clear_object (&self->language_selection); 
   g_clear_pointer (&self->language_table, g_hash_table_unref);
 
   G_OBJECT_CLASS (gtk_font_chooser_widget_parent_class)->dispose (object);
@@ -890,7 +863,6 @@ gtk_font_chooser_widget_class_init (GtkFontChooserWidgetClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, font_name_label);
   gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, feature_box);
   gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, axis_grid);
-  gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, language_button);
   gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, language_frame);
   gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, language_list);
   gtk_widget_class_bind_template_callback (widget_class, get_font_name);
@@ -902,7 +874,7 @@ gtk_font_chooser_widget_class_init (GtkFontChooserWidgetClass *klass)
   gtk_widget_class_bind_template_callback (widget_class, output_cb);
   gtk_widget_class_bind_template_callback (widget_class, selection_changed_cb);
   gtk_widget_class_bind_template_callback (widget_class, resize_by_scroll_cb);
-  gtk_widget_class_bind_template_callback (widget_class, language_check_changed);
+  gtk_widget_class_bind_template_child (widget_class, GtkFontChooserWidget, language_search_entry);
 
   gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
   gtk_widget_class_set_css_name (widget_class, I_("fontchooser"));
@@ -1107,6 +1079,7 @@ update_fontlist (GtkFontChooserWidget *self)
 {
   PangoFontMap *fontmap;
   GListModel *model;
+  guint i, n_items;
 
   fontmap = self->font_map;
   if (!fontmap)
@@ -1117,7 +1090,17 @@ update_fontlist (GtkFontChooserWidget *self)
   else
     model = G_LIST_MODEL (gtk_flatten_list_model_new (G_LIST_MODEL (g_object_ref (fontmap))));
 
-  model = G_LIST_MODEL (gtk_slice_list_model_new (model, 0, 20));
+  n_items = g_list_model_get_n_items (model);
+  for (i = 0; i < n_items; i++)
+    {
+      gpointer item = g_list_model_get_item (model, i);
+      if (item)
+        {
+          add_languages_from_font (self, item);
+          g_object_unref (item);
+        }
+    }
+
   gtk_widget_add_tick_callback (GTK_WIDGET (self), add_to_fontlist, g_object_ref (model), g_object_unref);
 
   gtk_filter_list_model_set_model (self->filter_model, model);
@@ -1158,50 +1141,105 @@ bind_lang_item (GtkSignalListItemFactory *factory,
 }
 
 static char *
-get_lang_name (gpointer    this,
-               const char *lang)
+lang_code_to_name (GtkStringObject *obj)
 {
-  return g_strdup (get_language_name (pango_language_from_string (lang)));
+  const char *code = gtk_string_object_get_string (obj);
+  PangoLanguage *lang = pango_language_from_string (code);
+  const char *name = get_language_name (lang); 
+  return g_strdup (name);
 }
 
 static void
-language_selection_changed (GtkSelectionModel    *model,
-                            guint                 position,
-                            guint                 n_items,
-                            GtkFontChooserWidget *self)
+on_language_search_changed (GtkSearchEntry *entry, gpointer user_data)
 {
-  update_filter_language (self);
+  GtkFontChooserWidget *self = GTK_FONT_CHOOSER_WIDGET (user_data);
+  const char *text = gtk_editable_get_text (GTK_EDITABLE (entry));
+  const char *search_text = (text && text[0] != '\0') ? text : NULL;
+  gtk_string_filter_set_search (self->language_name_filter, search_text);
+  gtk_string_filter_set_search (self->language_code_filter, search_text);
 }
 
-static gboolean
+static void
+on_language_activated (GtkListView *listview,
+                       guint        position,
+                       gpointer     user_data)
+{
+  GtkFontChooserWidget *self = user_data;
+  GtkSelectionModel *selection_model = gtk_list_view_get_model (listview);
+  GListModel *data_model = NULL;
+  gpointer item = NULL;
+  g_object_get (selection_model, "model", &data_model, NULL);
+
+  if (data_model == NULL)
+    return;
+
+  item = g_list_model_get_item (data_model, position);
+  if (item)
+    {
+      const char *lang_str = gtk_string_object_get_string (GTK_STRING_OBJECT (item));
+      gtk_font_chooser_widget_set_language (self, lang_str);
+      g_object_unref (item);
+    }
+
+  g_object_unref (data_model);
+}
+
+static void
 setup_language_list (GtkFontChooserWidget *self)
 {
   GtkListItemFactory *factory;
-  GtkExpression *expression;
+  GtkExpression *name_expression;
+  GtkExpression *code_expression;
+  GtkSingleSelection *selection;
+  GtkSortListModel *sorter;
+  GtkStringSorter *string_sorter;
+  GtkAnyFilter *any_filter;
   GListModel *model;
-  GtkSelectionModel *selection;
 
   self->languages = gtk_string_list_new (NULL);
   self->language_table = g_hash_table_new (NULL, NULL);
 
-  expression = gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string");
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING, NULL, 1, &expression, (GCallback)get_lang_name, NULL, NULL);
+  name_expression = gtk_cclosure_expression_new (G_TYPE_STRING, NULL, 0, NULL,
+                                                 (GCallback) lang_code_to_name,
+                                                 NULL, NULL);
 
-  model = G_LIST_MODEL (gtk_sort_list_model_new (G_LIST_MODEL (self->languages),
-                        GTK_SORTER (gtk_string_sorter_new (expression))));
+  code_expression = gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string");
 
-  selection = GTK_SELECTION_MODEL (gtk_single_selection_new (model));
-  g_signal_connect (selection, "selection-changed", G_CALLBACK (language_selection_changed), self);
-  gtk_list_view_set_model (GTK_LIST_VIEW (self->language_list), selection);
+  string_sorter = gtk_string_sorter_new (g_object_ref (name_expression));
+  sorter = gtk_sort_list_model_new (G_LIST_MODEL (self->languages), GTK_SORTER (string_sorter));
+  model = G_LIST_MODEL (sorter);
+
+  self->language_name_filter = gtk_string_filter_new (name_expression);
+  gtk_string_filter_set_ignore_case (self->language_name_filter, TRUE);
+  gtk_string_filter_set_match_mode (self->language_name_filter, GTK_STRING_FILTER_MATCH_MODE_SUBSTRING);
+
+  self->language_code_filter = gtk_string_filter_new (code_expression);
+  gtk_string_filter_set_ignore_case (self->language_code_filter, TRUE);
+  gtk_string_filter_set_match_mode (self->language_code_filter, GTK_STRING_FILTER_MATCH_MODE_SUBSTRING);
+
+  any_filter = gtk_any_filter_new ();
+  gtk_multi_filter_append (GTK_MULTI_FILTER (any_filter), GTK_FILTER (self->language_name_filter));
+  gtk_multi_filter_append (GTK_MULTI_FILTER (any_filter), GTK_FILTER (self->language_code_filter));
+
+  self->language_filtered_model = gtk_filter_list_model_new (model, GTK_FILTER (any_filter));
+  model = G_LIST_MODEL (self->language_filtered_model);
+
+  selection = gtk_single_selection_new (model);
+  self->language_selection = g_object_ref (selection);
+  gtk_list_view_set_model (GTK_LIST_VIEW (self->language_list), GTK_SELECTION_MODEL (selection));
   g_object_unref (selection);
+
+  g_signal_connect (self->language_list, "activate",
+                    G_CALLBACK(on_language_activated), self);
+
+  g_signal_connect (self->language_search_entry, "search-changed",
+                    G_CALLBACK (on_language_search_changed), self);
 
   factory = gtk_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_lang_item), self);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_lang_item), self);
   gtk_list_view_set_factory (GTK_LIST_VIEW (self->language_list), factory);
   g_object_unref (factory);
-
-  return TRUE;
 }
 
 static void
@@ -1234,14 +1272,13 @@ gtk_font_chooser_widget_init (GtkFontChooserWidget *self)
   self->tweak_action = G_ACTION (g_simple_action_new_stateful ("tweak", NULL, g_variant_new_boolean (FALSE)));
   g_signal_connect (self->tweak_action, "change-state", G_CALLBACK (change_tweak), self);
 
+  setup_language_list (self);
   update_fontlist (self);
 
   /* Load data and set initial style-dependent parameters */
   gtk_font_chooser_widget_populate_features (self);
 
   gtk_font_chooser_widget_take_font_desc (self, NULL);
-
-  setup_language_list (self);
 }
 
 /**
@@ -2915,9 +2952,34 @@ gtk_font_chooser_widget_set_language (GtkFontChooserWidget *fontchooser,
     return;
 
   fontchooser->language = lang;
+
+  _gtk_font_filter_set_language (fontchooser->user_filter, lang);
+
   g_object_notify (G_OBJECT (fontchooser), "language");
 
   gtk_font_chooser_widget_update_preview_attributes (fontchooser);
+
+  if (fontchooser->language_selection)
+    {
+      guint i, n_items;
+      
+      n_items = g_list_model_get_n_items (G_LIST_MODEL (fontchooser->language_filtered_model));
+      for (i = 0; i < n_items; i++)
+        {
+          GtkStringObject *obj = g_list_model_get_item (G_LIST_MODEL (fontchooser->language_filtered_model), i);
+          if (obj)
+            {
+              const char *code = gtk_string_object_get_string (obj);
+              if (g_strcmp0 (code, language) == 0)
+                {
+                  gtk_single_selection_set_selected (fontchooser->language_selection, i);
+                  g_object_unref (obj);
+                  break;
+                }
+              g_object_unref (obj);
+            }
+        }
+    }
 }
 
 static void
